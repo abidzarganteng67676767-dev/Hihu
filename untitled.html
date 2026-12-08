@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Geser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:#fff7ec;font-family:system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+#stage{position:fixed;inset:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
+#under,#pic{position:absolute;inset:0}
+#under{background:#000}
+#pic{visibility:hidden}
+.last #pic{visibility:visible}
+#pic img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none}
+#caption{position:absolute;left:0;right:0;bottom:3rem;text-align:center;font-size:1.9rem;font-weight:800;opacity:0;transition:opacity 1s 1s;text-shadow:0 2px 12px #000a}
+.done #caption{opacity:1}
+#page{position:absolute;inset:0;background:#2b1b3d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.5rem;padding:2rem;transition:background .6s;will-change:transform;box-shadow:0 0 50px #000a}
+#page.snap{transition:transform .5s cubic-bezier(.3,1.5,.5,1),background .6s}
+#page.fly{transition:transform .7s cubic-bezier(.6,0,.9,.4),background .6s}
+#label{font-size:clamp(2.2rem,10vw,3.8rem);font-weight:800;text-align:center;line-height:1.05;max-width:11ch}
+#label.in{animation:txt .5s ease-out}
+@keyframes txt{from{opacity:0;transform:scale(.9)}}
+.nudge{animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translate(calc(var(--dx)*18px),calc(var(--dy)*18px))}}
+#arrow{display:block;width:96px;height:96px;transition:transform .4s}
+#dots{display:flex;gap:.6rem;position:absolute;top:1.4rem}
+#dots span{width:8px;height:8px;border-radius:50%;background:#fff7ec44;transition:all .3s}
+#dots span.on{background:#fff7ec;width:24px;border-radius:4px}
+</style>
+</head>
+<body>
+<main id="stage">
+  <div id="under"></div>
+
+  <!-- GANTI src DI BAWAH DENGAN GAMBARMU -->
+  <div id="pic">
+    <img src="gambarmu.jpg" alt="Gambar" draggable="false">
+  </div>
+  <div id="caption">Ini gambarnya</div>
+
+  <!-- Layar yang digeser -->
+  <div id="page">
+    <div id="dots"><span class="on"></span><span></span><span></span><span></span></div>
+    <h1 id="label" class="in">Geser ke kiri</h1>
+    <div id="hint" class="nudge">
+      <svg id="arrow" viewBox="0 0 24 24" fill="none" stroke="#fff7ec" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+  // v = arah geser, half = true berarti hanya bisa setengah layar
+  var steps=[
+    {t:'Geser ke kiri',  c:'#2b1b3d',a:180,v:[-1,0],half:true},
+    {t:'Geser ke bawah', c:'#0f4c4a',a:90, v:[0,1], half:true},
+    {t:'Geser ke atas',  c:'#a85f1c',a:270,v:[0,-1],half:true},
+    {t:'Geser ke kanan', c:'#1b3a5c',a:0,  v:[1,0], half:false}
+  ];
+  var i=0,busy=false,
+      stage=document.getElementById('stage'),
+      page=document.getElementById('page'),
+      label=document.getElementById('label'),
+      arrow=document.getElementById('arrow'),
+      hint=document.getElementById('hint'),
+      dots=[].slice.call(document.querySelectorAll('#dots span'));
+
+  function render(){
+    var s=steps[i];
+    label.textContent=s.t;
+    label.classList.remove('in');void label.offsetWidth;label.classList.add('in');
+    page.style.background=s.c;
+    arrow.style.transform='rotate('+s.a+'deg)';
+    hint.style.setProperty('--dx',s.v[0]);
+    hint.style.setProperty('--dy',s.v[1]);
+    dots.forEach(function(d,j){d.classList.toggle('on',j===i)});
+    stage.classList.toggle('last',i===steps.length-1);
+  }
+  render();
+
+  function dim(s){return s.v[0]!==0?window.innerWidth:window.innerHeight}
+
+  // gerak mengikuti jari, tapi mentok di setengah layar
+  function eff(s,raw){
+    if(!s.half)return raw;
+    var cap=dim(s)*.5,k=cap*.7;
+    return raw<k?raw:k+(cap-k)*(1-Math.exp(-(raw-k)/(cap-k)));
+  }
+
+  var drag=false,sx=0,sy=0,raw=0;
+
+  stage.addEventListener('pointerdown',function(e){
+    if(busy)return;
+    drag=true;sx=e.clientX;sy=e.clientY;raw=0;
+    page.classList.remove('snap','fly');
+    stage.setPointerCapture(e.pointerId);
+  });
+
+  stage.addEventListener('pointermove',function(e){
+    if(!drag)return;
+    var s=steps[i];
+    raw=Math.max(0,(e.clientX-sx)*s.v[0]+(e.clientY-sy)*s.v[1]);
+    var d=eff(s,raw);
+    page.style.transform='translate('+s.v[0]*d+'px,'+s.v[1]*d+'px)';
+  });
+
+  function end(){
+    if(!drag)return;
+    drag=false;
+    var s=steps[i],ok=raw>=dim(s)*.3;
+    if(s.half){
+      page.classList.add('snap');
+      page.style.transform='translate(0,0)';
+      if(ok){i++;render()}
+    }else if(ok){
+      busy=true;
+      page.classList.add('fly');
+      page.style.transform='translate(105vw,0)';
+      stage.classList.add('done');
+    }else{
+      page.classList.add('snap');
+      page.style.transform='translate(0,0)';
+    }
+  }
+  stage.addEventListener('pointerup',end);
+  stage.addEventListener('pointercancel',end);
+
+  // tombol panah keyboard sebagai cadangan (untuk komputer)
+  var keys={ArrowLeft:0,ArrowDown:1,ArrowUp:2,ArrowRight:3};
+  window.addEventListener('keydown',function(e){
+    if(busy||drag||!(e.key in keys)||keys[e.key]!==i)return;
+    var s=steps[i];
+    page.classList.remove('fly');page.classList.add('snap');
+    if(s.half){
+      var d=dim(s)*.5;
+      page.style.transform='translate('+s.v[0]*d+'px,'+s.v[1]*d+'px)';
+      setTimeout(function(){page.style.transform='translate(0,0)';i++;render()},450);
+    }else{
+      drag=true;raw=dim(s);end();
+    }
+  });
+})();
+</script>
+</body>
+</html>
